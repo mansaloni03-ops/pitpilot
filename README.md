@@ -78,3 +78,11 @@ Con `SIM_SPEED=60` un minuto simulato dura un secondo. Test: `.venv/bin/pytest`.
 - `pitpilot/recipe_ai.py`: da ricetta a programma con Claude.
 - `pitpilot/notify.py`: notifiche Web Push.
 - `pitpilot/server.py` e `pitpilot/static/`: API e web app.
+
+## Installazione su Oracle Cloud (gratis)
+
+Lo script `deploy/oracle-init.sh` installa tutto da solo su un server Ubuntu 24.04
+"Always Free" di Oracle: app, HTTPS automatico (indirizzo `https://<ip>.sslip.io`)
+e aggiornamenti notturni dal repository. Va incollato nel campo
+"Cloud-init script" quando si crea il server, dopo aver scritto il PIN.
+Nella rete del server vanno aperte le porte TCP 80 e 443.

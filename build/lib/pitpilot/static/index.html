@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PitPilot</title>
+<meta name="theme-color" content="#16120f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PitPilot">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>PitPilot</h1>
+  <span id="conn" class="pill">…</span>
+</header>
+
+<main>
+  <!-- COTTURA -->
+  <section id="v-cook" class="view active">
+    <div id="alarms"></div>
+    <div class="big-row">
+      <div class="card big">
+        <div class="label">Grill</div>
+        <div class="value" id="grillTemp">--</div>
+        <div class="sub">impostato <b id="setTemp">--</b></div>
+      </div>
+      <div class="col">
+        <div class="card probe"><div class="label">Sonda 1</div><div class="value sm" id="p1">--</div><div class="sub" id="p1t"></div></div>
+        <div class="card probe"><div class="label">Sonda 2</div><div class="value sm" id="p2">--</div><div class="sub" id="p2t"></div></div>
+      </div>
+    </div>
+
+    <div id="runBox" class="card hidden">
+      <div class="label" id="runName"></div>
+      <h2 id="phaseName"></h2>
+      <div id="phaseCond" class="cond"></div>
+      <div id="phaseNote" class="note"></div>
+      <div class="btns">
+        <button id="btnConfirm" class="primary hidden">Fatto, continua</button>
+        <button id="btnSkip">Salta fase</button>
+        <button id="btnStop" class="danger">Interrompi</button>
+      </div>
+      <ol id="timeline" class="timeline"></ol>
+    </div>
+
+    <div id="idleBox" class="card">
+      <div class="label">Nessuna cottura automatica in corso</div>
+      <div class="row">
+        <select id="manualTemp"></select>
+        <button id="btnManual">Imposta</button>
+      </div>
+      <p class="hint">Per una cottura a fasi crea un programma o importa una ricetta.</p>
+    </div>
+
+    <div class="card">
+      <div class="label">Andamento</div>
+      <svg id="chart" viewBox="0 0 360 180" preserveAspectRatio="none"></svg>
+      <div class="legend"><span class="lg g">Grill</span><span class="lg s">Impostato</span><span class="lg p1">Sonda 1</span><span class="lg p2">Sonda 2</span></div>
+    </div>
+  </section>
+
+  <!-- PROGRAMMI -->
+  <section id="v-prog" class="view">
+    <div class="card">
+      <div class="row between"><h2>Programma</h2><button id="btnNewProg">Nuovo</button></div>
+      <input id="progName" placeholder="Nome (es. Pulled pork)">
+      <div id="phases"></div>
+      <button id="btnAddPhase">+ Aggiungi fase</button>
+      <label class="field">Alla fine
+        <select id="endAction">
+          <option value="off">Spegni il grill</option>
+          <option value="keep_warm">Mantieni caldo (82 °C)</option>
+          <option value="hold">Lascia la temperatura dell'ultima fase</option>
+        </select>
+      </label>
+      <div class="btns">
+        <button id="btnSaveProg">Salva</button>
+        <button id="btnStartProg" class="primary">Avvia cottura</button>
+      </div>
+      <p class="hint">Ogni fase finisce alla prima condizione raggiunta. Il grill accetta solo alcune temperature: scegli dall'elenco.</p>
+    </div>
+    <div class="card"><div class="label">Programmi salvati</div><ul id="progList" class="list"></ul></div>
+  </section>
+
+  <!-- RICETTE -->
+  <section id="v-rec" class="view">
+    <div class="card">
+      <h2>Importa una ricetta</h2>
+      <input id="recUrl" placeholder="Link alla ricetta (https://…)" inputmode="url">
+      <textarea id="recText" rows="6" placeholder="…oppure incolla qui il testo della ricetta"></textarea>
+      <button id="btnParse" class="primary">Crea programma dalla ricetta</button>
+      <p id="parseMsg" class="hint"></p>
+    </div>
+    <div id="recipeBox" class="card hidden">
+      <h2 id="recTitle"></h2>
+      <div id="recWarn"></div>
+      <div class="row">
+        <label class="field">Dose ×<input id="recFactor" type="number" step="0.25" min="0.25" value="1"></label>
+        <span id="recServ" class="hint"></span>
+      </div>
+      <h3>Ingredienti</h3><ul id="recIng" class="list compact"></ul>
+      <h3>Passaggi</h3><ol id="recSteps" class="steps"></ol>
+      <h3>Programma di cottura</h3><ol id="recPhases" class="timeline"></ol>
+      <div class="btns">
+        <button id="btnRecEdit">Modifica programma</button>
+        <button id="btnRecSave">Salva ricetta</button>
+        <button id="btnRecStart" class="primary">Avvia cottura</button>
+      </div>
+    </div>
+    <div class="card"><div class="label">Ricette salvate</div><ul id="recList" class="list"></ul></div>
+  </section>
+
+  <!-- REGISTRO / IMPOSTAZIONI -->
+  <section id="v-log" class="view">
+    <div class="card">
+      <h2>Notifiche</h2>
+      <p class="hint">Su iPhone: apri questa pagina in Safari, Condividi → Aggiungi alla schermata Home, poi apri l'app dalla Home e premi il pulsante.</p>
+      <div class="btns"><button id="btnPush" class="primary">Attiva notifiche</button><button id="btnPushTest">Prova</button></div>
+      <p id="pushMsg" class="hint"></p>
+    </div>
+    <div class="card">
+      <h2>Grill</h2>
+      <label class="field">Collegamento
+        <select id="sTransport">
+          <option value="wss">Cloud Pit Boss (come l'app ufficiale)</option>
+          <option value="sim">Simulatore (prova senza grill)</option>
+          <option value="http">Rete di casa (solo alcuni modelli)</option>
+          <option value="ble">Bluetooth (solo vicino al grill)</option>
+        </select></label>
+      <label class="field">ID del grill<input id="sGrillId" autocomplete="off" autocapitalize="off" placeholder="Dall'app Pit Boss"></label>
+      <label class="field">Modello<input id="sModel" autocapitalize="off"></label>
+      <label class="field hidden" id="sHostBox">Indirizzo del grill in casa<input id="sHost" autocapitalize="off"></label>
+      <label class="field hidden" id="sBleBox">Indirizzo Bluetooth<input id="sBle" autocapitalize="off"></label>
+      <label class="field">Password del grill (solo se l'hai impostata)<input id="sGrillPw" type="password" autocomplete="off"></label>
+      <h2>Ricette con l'AI</h2>
+      <label class="field">Chiave API Anthropic<input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+      <div class="btns"><button id="btnSettings" class="primary">Salva impostazioni</button></div>
+      <p id="settingsMsg" class="hint"></p>
+    </div>
+    <div class="card">
+      <h2>PIN di accesso</h2>
+      <div class="row"><input id="pin" type="password" placeholder="Se l'hai impostato sul Pi"><button id="btnPin">Salva</button></div>
+    </div>
+    <div class="card"><div class="label">Registro</div><ul id="events" class="list compact"></ul></div>
+  </section>
+</main>
+
+<nav>
+  <button data-v="v-cook" class="active">🔥<span>Cottura</span></button>
+  <button data-v="v-prog">📋<span>Programmi</span></button>
+  <button data-v="v-rec">📖<span>Ricette</span></button>
+  <button data-v="v-log">⚙️<span>Impostazioni</span></button>
+</nav>
+
+<template id="tplPhase">
+  <div class="phase">
+    <div class="row between"><b class="pnum"></b><button class="x" title="Rimuovi">✕</button></div>
+    <input class="pname" placeholder="Nome fase (es. Affumicatura)">
+    <label class="field">Temperatura grill <select class="ptemp"></select></label>
+    <label class="chk"><input type="checkbox" class="cProbe"> Finché al cuore arriva a</label>
+    <div class="row sub-row"><input type="number" class="ptarget" min="20" max="110" placeholder="°C"> °C sulla
+      <select class="pprobe"><option value="1">sonda 1</option><option value="2">sonda 2</option></select></div>
+    <label class="chk"><input type="checkbox" class="cTime"> Per un tempo di</label>
+    <div class="row sub-row"><input type="number" class="ph" min="0" placeholder="ore"> h <input type="number" class="pm" min="0" max="59" placeholder="min"> min</div>
+    <label class="chk sub-row"><input type="checkbox" class="pfrom"> contando da quando il grill è in temperatura</label>
+    <label class="chk"><input type="checkbox" class="cConfirm"> Aspetta che io prema OK</label>
+    <input class="pnote" placeholder="Istruzione (es. avvolgi nella carta)">
+  </div>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

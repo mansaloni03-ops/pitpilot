@@ -19,3 +19,13 @@ dev = ["pytest", "pytest-asyncio"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["pitpilot"]
+
+[tool.setuptools.package-data]
+pitpilot = ["static/*"]

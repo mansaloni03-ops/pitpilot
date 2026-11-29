@@ -1,0 +1,41 @@
+:root{--bg:#16120f;--card:#221c17;--line:#3a3029;--text:#f3ece6;--mute:#a8998c;--fire:#ff7a2f;--ok:#57c27a;--bad:#ff5a5a;--set:#8a7cff;--p1:#ffd166;--p2:#4cc9f0}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;position:sticky;top:0;background:var(--bg);z-index:2}
+h1{font-size:20px;margin:0}h2{font-size:18px;margin:4px 0 10px}h3{font-size:15px;margin:14px 0 6px;color:var(--mute)}
+main{padding:0 16px calc(90px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.view{display:none}.view.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.label{color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.value{font-size:52px;font-weight:700;font-variant-numeric:tabular-nums}.value.sm{font-size:28px}
+.sub{color:var(--mute);font-size:14px}
+.big-row{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}.big-row .card{margin:0}.col{display:grid;gap:12px}
+.big-row{margin-bottom:12px}
+.pill{font-size:12px;padding:3px 10px;border-radius:99px;background:var(--line)}.pill.ok{background:#1f4d2e;color:#bff0cf}.pill.bad{background:#5a1f1f;color:#ffd0d0}
+button,select,input,textarea{font:inherit;color:var(--text);background:#2c241e;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+button{cursor:pointer}button.primary{background:var(--fire);border-color:var(--fire);color:#1b0f06;font-weight:600}button.danger{color:var(--bad)}
+input,textarea,select{width:100%;margin:4px 0}
+.row{display:flex;gap:8px;align-items:center}.row input,.row select{flex:1}.between{justify-content:space-between}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btns button{flex:1}
+.hidden{display:none!important}
+.hint{color:var(--mute);font-size:13px}
+.note{background:#2f2418;border-left:3px solid var(--fire);padding:8px 10px;border-radius:6px;margin:8px 0}.note:empty{display:none}
+.cond{font-size:15px}
+.timeline{padding-left:20px;margin:10px 0 0}.timeline li{margin:4px 0;color:var(--mute)}.timeline li.cur{color:var(--text);font-weight:600}.timeline li.done{text-decoration:line-through}
+.list{list-style:none;padding:0;margin:6px 0 0}.list li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}.list li:last-child{border:0}
+.list.compact li{display:block;padding:5px 0}.list small{color:var(--mute)}
+.steps li{margin:6px 0}.tag{font-size:11px;background:var(--line);border-radius:6px;padding:1px 6px;margin-left:4px;color:var(--mute)}
+.alarm{background:#4a1c1c;border:1px solid var(--bad);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.warn{background:#3d3115;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}
+.phase{border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0}
+.phase .x{padding:4px 10px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:8px}.chk input{width:auto;margin:0}
+.sub-row{margin-left:26px}.sub-row input[type=number]{max-width:90px}
+.field{display:block;color:var(--mute);font-size:13px;margin-top:8px}
+svg#chart{width:100%;height:180px;display:block;margin-top:6px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--mute)}.lg::before{content:"";display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle;background:currentColor}
+.lg.g{color:var(--fire)}.lg.s{color:var(--set)}.lg.p1{color:var(--p1)}.lg.p2{color:var(--p2)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#100d0b;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;border-radius:0;padding:8px 0;font-size:20px;color:var(--mute);display:flex;flex-direction:column;align-items:center}
+nav button span{font-size:11px}nav button.active{color:var(--fire)}
+@media (max-width:360px){.value{font-size:42px}}
