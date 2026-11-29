@@ -1,0 +1,15 @@
+[Unit]
+Description=PitPilot - cotture automatiche Pit Boss
+After=network-online.target bluetooth.target
+Wants=network-online.target
+
+[Service]
+User=pitpilot
+EnvironmentFile=/etc/pitpilot.env
+WorkingDirectory=/opt/pitpilot
+ExecStart=/opt/pitpilot/.venv/bin/uvicorn pitpilot.server:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
