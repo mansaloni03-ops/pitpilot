@@ -14,8 +14,8 @@ apt-get update
 apt-get install -y python3-venv python3-pip git caddy curl iptables-persistent
 
 # Le immagini Oracle bloccano tutto tranne SSH: apriamo il web (80, 443).
-iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+iptables -I INPUT 1 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+iptables -I INPUT 1 -m state --state NEW -p tcp --dport 443 -j ACCEPT
 netfilter-persistent save
 
 useradd -r -m -d /var/lib/pitpilot pitpilot || true
