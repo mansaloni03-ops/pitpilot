@@ -11,11 +11,12 @@ import re
 import secrets
 import uuid
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .engine import CookEngine, EngineError
 from .grill import GrillBase, PitBossGrill, SimulatedGrill
@@ -209,6 +210,17 @@ async def grill_temp(body: TempBody):
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f"Il grill non ha accettato il comando: {exc}") from exc
     return {"set_c": actual}
+
+
+class ProbeAlarmBody(BaseModel):
+    probe: Literal[1, 2]
+    target_c: float | None = Field(default=None, ge=20, le=120)
+
+
+@app.post("/api/probe-alarm", dependencies=[Depends(auth)])
+async def probe_alarm(body: ProbeAlarmBody):
+    await engine.set_probe_alarm(body.probe, body.target_c)
+    return {"probe_alarms": engine.snapshot()["probe_alarms"]}
 
 
 # ---------- programmi e ricette salvati ----------

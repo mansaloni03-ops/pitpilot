@@ -75,6 +75,7 @@ async function refresh() {
   $("#runBox").classList.toggle("hidden", !prog || status.status === "idle");
   $("#idleBox").classList.toggle("hidden", running);
   $("#p1t").textContent = ""; $("#p2t").textContent = "";
+  renderProbeAlarms(status.probe_alarms || {});
   if (prog) {
     const ph = prog.phases[status.phase_idx];
     const label = { running: "In corso", waiting_confirm: "Aspetta te", done: "Finita", stopped: "Interrotta" }[status.status] || "";
@@ -131,6 +132,28 @@ async function drawChart() {
   const grid = [50, 100, 150, 200, 250].filter((v) => v < hi).map((v) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#3a3029" vector-effect="non-scaling-stroke"/><text x="2" y="${y(v) - 2}" fill="#a8998c" font-size="9">${v}°</text>`).join("");
   svg.innerHTML = grid + line("set", "#8a7cff", true) + line("grill", "#ff7a2f") + line("p1", "#ffd166") + line("p2", "#4cc9f0");
 }
+
+// ---------- avvisi sonda ----------
+const PA_HINT = "Ti mando una notifica quando la sonda arriva alla temperatura (e una quando mancano 5 °C).";
+function renderProbeAlarms(pa) {
+  const keys = Object.keys(pa);
+  const box = $("#paList");
+  if (!keys.length) { box.textContent = PA_HINT; return; }
+  box.innerHTML = keys.map((k) => `🔔 Sonda ${k} → ${Math.round(pa[k])} °C <button class="link" data-pa="${k}">togli</button>`).join("<br>");
+  box.querySelectorAll("[data-pa]").forEach((b) => b.addEventListener("click", () => setProbeAlarm(+b.dataset.pa, null)));
+}
+async function setProbeAlarm(probe, target) {
+  try {
+    const r = await api("/api/probe-alarm", { method: "POST", body: { probe, target_c: target } });
+    renderProbeAlarms(r.probe_alarms);
+  } catch (e) { alert(e.message); }
+}
+$("#btnPa").addEventListener("click", () => {
+  const t = +$("#paTemp").value;
+  if (!t || t < 20 || t > 120) return alert("Scrivi una temperatura tra 20 e 120 °C");
+  setProbeAlarm(+$("#paProbe").value, t);
+  $("#paTemp").value = "";
+});
 
 $("#btnManual").addEventListener("click", async () => {
   try { await api("/api/grill/temp", { method: "POST", body: { temp_c: +$("#manualTemp").value } }); refresh(); }

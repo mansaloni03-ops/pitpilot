@@ -152,3 +152,22 @@ async def test_probe_missing(setup):
     await engine.start(Program(phases=[Phase(grill_temp_c=107, probe=2, probe_target_c=70)]))
     await run(engine, grill, clock, 1)
     assert any("non collegata" in n[0] for n in notes)
+
+
+async def test_probe_alarm_without_program(setup, tmp_path):
+    engine, grill, clock, notes = setup
+    await engine.set_probe_alarm(2, 60)
+    for t in (40, 56, 58, 61, 63):
+        grill.probes_c[2] = t
+        clock.t += 60
+        await engine.tick()
+    titles = [n[0] for n in notes if n[2] == "alarm"]
+    assert titles.count("Sonda 2 quasi pronta: 56 °C") == 1
+    assert titles.count("Sonda 2 a 61 °C") == 1
+    assert engine.probe_alarms == {}  # l'avviso scatta una volta sola
+    # Persistenza: un nuovo regista ritrova gli avvisi salvati.
+    await engine.set_probe_alarm(1, 72)
+    again = CookEngine(grill, tmp_path, clock=clock)
+    assert again.probe_alarms == {1: 72.0}
+    await engine.set_probe_alarm(1, None)
+    assert engine.probe_alarms == {}

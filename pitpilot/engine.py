@@ -58,6 +58,8 @@ class CookEngine:
         self._last_history_t = 0.0
         self._last_seen_online = clock()
         self._alerts: set[str] = set()
+        # Avvisi sonda indipendenti dai programmi: {sonda: temperatura °C}.
+        self.probe_alarms: dict[int, float] = {}
         self._lock = asyncio.Lock()
         self._reset_run()
         self._load()
@@ -95,6 +97,7 @@ class CookEngine:
             "setpoint_ok": self.setpoint_ok,
             "grill": self.last_state.to_dict(),
             "setpoints_c": self.grill.setpoints_c,
+            "probe_alarms": {str(k): v for k, v in self.probe_alarms.items()},
             "now": now,
         }
         if phase and self.status in ("running", "waiting_confirm"):
@@ -127,6 +130,7 @@ class CookEngine:
             "confirmed": self.confirmed,
             "history": list(self.history)[-HISTORY_MAX:],
             "events": list(self.events),
+            "probe_alarms": {str(k): v for k, v in self.probe_alarms.items()},
         }
         tmp = self._state_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(data))
@@ -151,6 +155,7 @@ class CookEngine:
         self.confirmed = data.get("confirmed", False)
         self.history.extend(data.get("history", []))
         self.events.extend(data.get("events", []))
+        self.probe_alarms = {int(k): float(v) for k, v in (data.get("probe_alarms") or {}).items()}
         if self.status in ("running", "waiting_confirm"):
             # Dopo un riavvio rimandiamo la temperatura della fase corrente.
             self.setpoint_ok = False
@@ -177,6 +182,37 @@ class CookEngine:
             self._alerts.discard(key)
 
     # ---------- comandi ----------
+
+    async def set_probe_alarm(self, probe: int, target_c: float | None) -> None:
+        """Avvisa quando la sonda arriva a target_c (None toglie l'avviso)."""
+        async with self._lock:
+            self._alerts.discard(f"pa_near:{probe}")
+            if target_c is None:
+                self.probe_alarms.pop(probe, None)
+            else:
+                self.probe_alarms[probe] = float(target_c)
+            self._save()
+
+    async def _check_probe_alarms(self, state: GrillState) -> None:
+        for probe, target in list(self.probe_alarms.items()):
+            probe_c = state.probes_c.get(probe)
+            if probe_c is None:
+                continue
+            if probe_c >= target:
+                self.probe_alarms.pop(probe, None)
+                self._alerts.discard(f"pa_near:{probe}")
+                await self._event(
+                    f"Sonda {probe} a {probe_c:.0f} °C",
+                    f"Ha raggiunto i {target:.0f} °C che avevi impostato",
+                    "alarm",
+                )
+            else:
+                await self._alert_once(
+                    f"pa_near:{probe}",
+                    probe_c >= target - NEAR_TARGET_C,
+                    f"Sonda {probe} quasi pronta: {probe_c:.0f} °C",
+                    f"Avviso impostato a {target:.0f} °C",
+                )
 
     async def start(self, program: Program) -> None:
         async with self._lock:
@@ -330,6 +366,9 @@ class CookEngine:
             for key in [a for a in self._alerts if a.startswith("err:")]:
                 if key[4:] not in state.errors:
                     self._alerts.discard(key)
+
+            if state.connected and self.probe_alarms:
+                await self._check_probe_alarms(state)
 
             if active and state.connected:
                 phase = self.phase

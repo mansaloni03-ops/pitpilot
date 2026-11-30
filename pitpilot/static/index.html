@@ -56,6 +56,16 @@
       <p class="hint">Per una cottura a fasi crea un programma o importa una ricetta.</p>
     </div>
 
+    <div class="card" id="paBox">
+      <div class="label">Avviso sonda</div>
+      <div class="row">
+        <select id="paProbe" style="flex:0 0 7.5em"><option value="1">Sonda 1</option><option value="2">Sonda 2</option></select>
+        <input id="paTemp" type="number" inputmode="numeric" min="20" max="120" step="1" placeholder="°C" style="flex:1;min-width:4em">
+        <button id="btnPa" class="primary">Avvisami</button>
+      </div>
+      <p class="hint" id="paList">Ti mando una notifica quando la sonda arriva alla temperatura (e una quando mancano 5 °C).</p>
+    </div>
+
     <div class="card">
       <div class="label">Andamento</div>
       <svg id="chart" viewBox="0 0 360 180" preserveAspectRatio="none"></svg>

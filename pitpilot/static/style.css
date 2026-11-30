@@ -39,3 +39,5 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#100d0b;borde
 nav button{flex:1;background:none;border:0;border-radius:0;padding:8px 0;font-size:20px;color:var(--mute);display:flex;flex-direction:column;align-items:center}
 nav button span{font-size:11px}nav button.active{color:var(--fire)}
 @media (max-width:360px){.value{font-size:42px}}
+
+button.link { background: none; border: 0; padding: 0 0 0 6px; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
