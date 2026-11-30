@@ -351,6 +351,12 @@ async def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/wifi")
+async def wifi_setup():
+    """Pagina per mettere il grill sul WiFi via Bluetooth (Chrome su PC)."""
+    return FileResponse(STATIC / "wifi.html")
+
+
 @app.get("/sw.js")
 async def service_worker():
     return FileResponse(STATIC / "sw.js", media_type="application/javascript")

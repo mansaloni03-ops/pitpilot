@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PitPilot WiFi</title>
+<style>
+  :root { --bg:#f6f4f1; --card:#fff; --fg:#1d1b19; --mute:#6b655e; --acc:#c2410c; --ok:#15803d; --err:#b91c1c; --line:#e4dfd8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151311; --card:#211e1b; --fg:#f2eee9; --mute:#a39b92; --acc:#fb923c; --ok:#4ade80; --err:#f87171; --line:#36312c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  p.sub { color:var(--mute); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:1.05rem; margin:0 0 8px; }
+  .card.off { opacity:.45; pointer-events:none; }
+  label { display:block; font-size:.9rem; color:var(--mute); margin:10px 0 4px; }
+  input, select { width:100%; padding:10px; font-size:1rem; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); }
+  button { margin-top:12px; padding:11px 16px; font-size:1rem; font-weight:600; border:0; border-radius:8px; background:var(--acc); color:#fff; cursor:pointer; }
+  button.sec { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .msg { margin-top:10px; font-size:.95rem; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  #log { font:12px/1.4 ui-monospace, Consolas, monospace; color:var(--mute); white-space:pre-wrap; max-height:180px; overflow:auto; }
+  details summary { cursor:pointer; color:var(--mute); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Collega il grill al WiFi</h1>
+  <p class="sub">Da usare una volta sola, con <b>Chrome</b> su un PC con Bluetooth, vicino al grill acceso. Il grill non deve essere in cottura.</p>
+
+  <div class="card" id="c0">
+    <div id="support"></div>
+  </div>
+
+  <div class="card" id="c1">
+    <h2>1. Collega il PC al grill</h2>
+    <p>Premi il pulsante: Chrome mostrerà un elenco. Scegli quello che inizia con <b>PB</b> (es. PBC-…) e premi <b>Associa</b>.</p>
+    <div class="row">
+      <button id="bConnect">Cerca il grill</button>
+      <button id="bConnectAll" class="sec">Non lo trovo: mostra tutto</button>
+    </div>
+    <div class="msg" id="m1"></div>
+  </div>
+
+  <div class="card off" id="c2">
+    <h2>2. Rete WiFi di casa</h2>
+    <button id="bScan" class="sec">Cerca le reti che vede il grill</button>
+    <label for="ssidSel">Rete</label>
+    <select id="ssidSel"><option value="">Scrivi il nome qui sotto</option></select>
+    <label for="ssid">Nome della rete (SSID), scritto esatto</label>
+    <input id="ssid" autocomplete="off" spellcheck="false">
+    <label for="pass">Password del WiFi</label>
+    <input id="pass" type="password" autocomplete="off">
+    <label><input type="checkbox" id="show" style="width:auto"> mostra password</label>
+    <details><summary>Password del grill (solo se l'hai impostata nell'app Pit Boss)</summary>
+      <input id="gpass" type="password" autocomplete="off" style="margin-top:6px">
+    </details>
+    <p class="sub" style="margin:10px 0 0">Il grill funziona solo con reti a <b>2,4 GHz</b>.</p>
+    <button id="bSend">Invia al grill</button>
+    <div class="msg" id="m2"></div>
+  </div>
+
+  <div class="card off" id="c3">
+    <h2>3. Fatto</h2>
+    <p>Il modulo WiFi del grill si riavvia e prova a collegarsi. Aspetta 1 minuto, poi apri PitPilot sull'iPhone: se vedi la temperatura del grill, è collegato.</p>
+  </div>
+
+  <details class="card"><summary>Dettagli tecnici</summary><div id="log"></div></details>
+</main>
+<script>
+"use strict";
+const SVC = "5f6d4f53-5f52-5043-5f53-56435f49445f";
+const CH_DATA = "5f6d4f53-5f52-5043-5f64-6174615f5f5f";
+const CH_TX = "5f6d4f53-5f52-5043-5f74-785f63746c5f";
+const CH_RX = "5f6d4f53-5f52-5043-5f72-785f63746c5f";
+const KEY = [0x8F,0x80,0x19,0xCF,0x77,0x6C,0xFE,0xB7];
+const WIFI_KEY = [0x8F,0x80,0x27,0xCF,0x41,0x6C,0x45,0xB7];
+
+const $ = id => document.getElementById(id);
+const log = s => { $("log").textContent += s + "\n"; };
+const say = (el, text, cls) => { $(el).className = "msg " + (cls || ""); $(el).textContent = text; };
+
+// ---- codec (port of pytboss codec.py) ----
+function encode(bytes, key) {
+  const data = [];
+  for (let i = 0; i < 16; i++) data.push(Math.floor(Math.random() * 255));
+  data.push(0xFF, ...bytes);
+  const k = key.slice(), out = [];
+  for (let i = 0; i < data.length; i++) {
+    const m = (data[i] ^ k[i % k.length]) & 0xFF;
+    out.push(m);
+    const k2 = (i + 1) % k.length;
+    k[k2] = ((k[k2] ^ m) + i) & 0xFF;
+  }
+  return out;
+}
+function timedKey(uptime) {
+  let n = Math.floor(Math.max(uptime - 5, 0) / 10);
+  const key = KEY.slice(), ret = [];
+  while (key.length > 1) {
+    const v = key.splice(n % key.length, 1)[0];
+    ret.push((v ^ n) & 0xFF);
+    n = (n * v + v) & 0xFF;
+  }
+  ret.push(key[0]);
+  return ret;
+}
+const hex = a => a.map(b => b.toString(16).padStart(2, "0")).join("");
+const utf8 = s => Array.from(new TextEncoder().encode(s));
+
+// ---- Mongoose OS RPC over GATT ----
+let dev, cData, cTx, cRx, nextId = 1, chain = Promise.resolve();
+const pending = new Map();
+
+function serial(fn) { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; }
+
+async function onRx(ev) {
+  const v = ev.target.value;
+  const len = v.getUint32(0, false);
+  await serial(async () => {
+    const buf = [];
+    while (buf.length < len) {
+      const c = await cData.readValue();
+      if (c.byteLength === 0) break;
+      for (let i = 0; i < c.byteLength; i++) buf.push(c.getUint8(i));
+    }
+    let msg;
+    try { msg = JSON.parse(new TextDecoder().decode(new Uint8Array(buf))); } catch (e) { log("risposta illeggibile"); return; }
+    log("<- " + JSON.stringify(msg).slice(0, 300));
+    const p = pending.get(msg.id);
+    if (p) { pending.delete(msg.id); msg.error ? p.reject(Object.assign(new Error(msg.error.message || "errore"), { code: msg.error.code })) : p.resolve(msg.result); }
+  });
+}
+
+function rpc(method, params, { wait = true, timeout = 15000 } = {}) {
+  const id = nextId = (nextId + 1) & 2047;
+  const payload = JSON.stringify({ id, method, params: params || {} });
+  log("-> " + method);
+  const answer = wait ? new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    setTimeout(() => { if (pending.delete(id)) reject(new Error("Il grill non ha risposto")); }, timeout);
+  }) : null;
+  const bytes = new TextEncoder().encode(payload);
+  const sent = serial(async () => {
+    const l = new Uint8Array(4); new DataView(l.buffer).setUint32(0, bytes.length, false);
+    await cTx.writeValue(l);
+    for (let i = 0; i < bytes.length; i += 20) await cData.writeValue(bytes.slice(i, i + 20));
+  });
+  return wait ? sent.then(() => answer) : sent;
+}
+
+async function connect(all) {
+  say("m1", "Ricerca in corso…");
+  try {
+    dev = await navigator.bluetooth.requestDevice(all
+      ? { acceptAllDevices: true, optionalServices: [SVC] }
+      : { filters: [{ namePrefix: "PB" }], optionalServices: [SVC] });
+    dev.addEventListener("gattserverdisconnected", () => { say("m1", "Collegamento Bluetooth chiuso.", ""); });
+    const gatt = await dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(SVC);
+    cData = await svc.getCharacteristic(CH_DATA);
+    cTx = await svc.getCharacteristic(CH_TX);
+    cRx = await svc.getCharacteristic(CH_RX);
+    cRx.addEventListener("characteristicvaluechanged", onRx);
+    await cRx.startNotifications();
+    let info = "";
+    try { const r = await rpc("PB.GetFirmwareVersion", {}); info = r && (r.firmwareVersion || JSON.stringify(r)); } catch (e) { log("versione: " + e.message); }
+    say("m1", "Collegato a " + (dev.name || "grill") + (info ? " (firmware " + info + ")" : "") + ".", "ok");
+    $("c2").classList.remove("off");
+  } catch (e) {
+    log(e.stack || e.message);
+    if (e.name === "NotFoundError") say("m1", "Nessun grill scelto. Controlla che il grill sia acceso e vicino, e che il Bluetooth del PC sia attivo. Chiudi l'app Pit Boss sul telefono: il grill accetta un solo collegamento Bluetooth.", "err");
+    else say("m1", "Non riesco a collegarmi: " + e.message, "err");
+  }
+}
+
+async function scan() {
+  say("m2", "Il grill sta cercando le reti (fino a 15 secondi)…");
+  let nets = [];
+  try {
+    await rpc("PBL.StartWifiScan", {});
+    for (let t = 0; t < 15 && !nets.length; t++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const s = await rpc("PBL.GetWifiScanStatus", {});
+      if (s && Array.isArray(s.results)) { nets = s.results; break; }
+      if (s && !s.scanning && t > 2) break;
+    }
+  } catch (e) {
+    log("PBL scan: " + e.message);
+    try { const r = await rpc("Wifi.Scan", {}, { timeout: 20000 }); if (Array.isArray(r)) nets = r; } catch (e2) { log("Wifi.Scan: " + e2.message); }
+  }
+  const seen = new Set(), sel = $("ssidSel");
+  sel.innerHTML = '<option value="">Scrivi il nome qui sotto</option>';
+  nets.filter(n => n.ssid && !seen.has(n.ssid) && seen.add(n.ssid))
+      .sort((a, b) => (b.rssi || -99) - (a.rssi || -99))
+      .forEach(n => { const o = document.createElement("option"); o.value = n.ssid; o.textContent = n.ssid + (n.rssi ? "  (" + n.rssi + " dBm)" : ""); sel.appendChild(o); });
+  say("m2", nets.length ? "Trovate " + seen.size + " reti: scegli la tua dall'elenco." : "Il grill non ha restituito reti. Scrivi il nome a mano.", nets.length ? "ok" : "");
+}
+
+async function send() {
+  const ssid = $("ssid").value, pass = $("pass").value, gpass = $("gpass").value;
+  if (!ssid.trim()) return say("m2", "Scrivi il nome della rete.", "err");
+  if (ssid !== ssid.trim() && !confirm("Il nome della rete ha spazi all'inizio o alla fine. Va bene così?")) return;
+  $("bSend").disabled = true;
+  say("m2", "Invio al grill…");
+  try {
+    const params = { ssid, pass: hex(encode(utf8(pass), WIFI_KEY)) };
+    if (gpass) {
+      const t = await rpc("PB.GetTime", {});
+      params.psw = hex(encode(utf8(gpass), timedKey(t.time)));
+    }
+    try {
+      await rpc("PB.SetWifiCredentials", params);
+    } catch (e) {
+      if (e.code !== 404) throw e;
+      log("PB.SetWifiCredentials non disponibile, uso Config.Set");
+      await rpc("Config.Set", { config: { wifi: { sta: { enable: true, ssid, pass } } } });
+    }
+    say("m2", "Dati ricevuti dal grill. Salvo e riavvio il modulo WiFi…", "ok");
+    await rpc("Config.Save", { reboot: true }, { wait: false });
+    say("m2", "Inviato! Il modulo WiFi del grill si sta riavviando.", "ok");
+    $("c3").classList.remove("off");
+  } catch (e) {
+    log(e.stack || e.message);
+    const pw = /pass|auth|denied|unauthor/i.test(e.message);
+    say("m2", pw ? "Il grill ha rifiutato il comando: probabilmente serve la password del grill (apri «Password del grill»)." : "Errore: " + e.message, "err");
+  } finally { $("bSend").disabled = false; }
+}
+
+if (!navigator.bluetooth) {
+  $("support").innerHTML = '<p class="err"><b>Questo browser non può usare il Bluetooth.</b> Apri questa pagina con Google Chrome (o Edge) su un PC Windows o un Mac. Su iPhone non funziona.</p>';
+  $("c1").classList.add("off");
+} else {
+  $("c0").style.display = "none";
+}
+$("bConnect").onclick = () => connect(false);
+$("bConnectAll").onclick = () => connect(true);
+$("bScan").onclick = scan;
+$("bSend").onclick = send;
+$("ssidSel").onchange = e => { if (e.target.value) $("ssid").value = e.target.value; };
+$("show").onchange = e => { $("pass").type = e.target.checked ? "text" : "password"; };
+</script>
+</body>
+</html>
