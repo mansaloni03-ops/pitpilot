@@ -340,8 +340,12 @@ async def push_subscribe(sub: dict):
 
 @app.post("/api/push/test", dependencies=[Depends(auth)])
 async def push_test():
-    await push("Cottura: notifica di prova", "Se la vedi, le notifiche funzionano", "action")
-    return {"ok": True}
+    n, errors = await push.send("PitPilot: notifica di prova", "Se la vedi, le notifiche funzionano", "action")
+    if n == 0:
+        raise HTTPException(400, "Nessun dispositivo iscritto: premi prima «Attiva notifiche» dall'app sulla Home")
+    if errors:
+        raise HTTPException(502, "Il servizio di notifiche ha rifiutato l'invio: " + errors[0])
+    return {"ok": True, "devices": n}
 
 
 # ---------- web app ----------

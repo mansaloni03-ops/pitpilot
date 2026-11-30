@@ -15,7 +15,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class PushNotifier:
-    def __init__(self, data_dir: Path, contact: str = "mailto:pitpilot@example.invalid") -> None:
+    def __init__(self, data_dir: Path, contact: str = "mailto:pitpilot@users.noreply.github.com") -> None:
         self.data_dir = Path(data_dir)
         self.key_file = self.data_dir / "vapid_private.pem"
         self.subs_file = self.data_dir / "push_subscriptions.json"
@@ -59,10 +59,12 @@ class PushNotifier:
         subs.append(sub)
         self._save_subs(subs)
 
-    def _send_all(self, payload: str) -> None:
+    def _send_all(self, payload: str) -> list[str]:
+        """Invia a tutti gli iscritti; restituisce gli errori (vuota se tutto ok)."""
         from pywebpush import WebPushException, webpush
 
         keep = []
+        errors: list[str] = []
         for sub in self._subs():
             try:
                 webpush(
@@ -80,11 +82,21 @@ class PushNotifier:
                     _LOGGER.info("Iscrizione push scaduta, la rimuovo")
                     continue
                 _LOGGER.warning("Push fallita: %s", exc)
+                body = getattr(exc.response, "text", "") or ""
+                errors.append(f"{status}: {body[:200] or exc}")
                 keep.append(sub)
             except Exception as exc:  # noqa: BLE001
                 _LOGGER.warning("Push fallita: %s", exc)
+                errors.append(str(exc)[:200])
                 keep.append(sub)
         self._save_subs(keep)
+        return errors
+
+    async def send(self, title: str, body: str, level: str) -> tuple[int, list[str]]:
+        """Invia sempre (anche le info); restituisce (iscritti, errori)."""
+        payload = json.dumps({"title": title, "body": body, "level": level})
+        n = len(self._subs())
+        return n, await asyncio.to_thread(self._send_all, payload)
 
     async def __call__(self, title: str, body: str, level: str) -> None:
         # Le info normali restano nel registro dell'app; il telefono suona
