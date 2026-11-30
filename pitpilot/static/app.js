@@ -4,6 +4,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (v) => (v === null || v === undefined ? "--" : Math.round(v) + "°");
 let PIN = "";
+let askedPin = false;
 try { PIN = localStorage.getItem("pin") || ""; } catch (e) {}
 
 let status = null;
@@ -53,8 +54,10 @@ async function refresh() {
   try {
     status = await api("/api/status");
   } catch (e) {
-    $("#conn").textContent = e.message.includes("PIN") ? "PIN errato" : "Pi non raggiungibile";
+    const badPin = e.message.includes("PIN");
+    $("#conn").textContent = badPin ? (PIN ? "PIN errato" : "Inserisci il PIN") : "Server non raggiungibile";
     $("#conn").className = "pill bad";
+    if (badPin && !askedPin) { askedPin = true; go("v-log"); $("#pin").focus(); }
     return;
   }
   if (status.setpoints_c && status.setpoints_c.length) setpoints = status.setpoints_c;
@@ -326,7 +329,12 @@ $("#btnSettings").addEventListener("click", async () => {
 });
 
 $("#pin").value = PIN;
-$("#btnPin").addEventListener("click", () => { PIN = $("#pin").value; try { localStorage.setItem("pin", PIN); } catch (e) {} refresh(); });
+$("#btnPin").addEventListener("click", async () => {
+  PIN = $("#pin").value.trim(); try { localStorage.setItem("pin", PIN); } catch (e) {}
+  askedPin = true; await refresh();
+  if (!$("#conn").classList.contains("bad")) { loadSettings(); go("v-cook"); }
+});
+$("#conn").addEventListener("click", () => { if ($("#conn").classList.contains("bad")) { go("v-log"); $("#pin").focus(); } });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 loadIntoEditor({ name: "", phases: [{}] });

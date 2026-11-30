@@ -116,6 +116,11 @@
 
   <!-- REGISTRO / IMPOSTAZIONI -->
   <section id="v-log" class="view">
+    <div class="card" id="pinCard">
+      <h2>PIN di accesso</h2>
+      <p class="hint">Il PIN che hai scelto quando hai creato il server.</p>
+      <div class="row"><input id="pin" type="password" inputmode="text" autocomplete="current-password" placeholder="Il tuo PIN"><button id="btnPin" class="primary">Salva</button></div>
+    </div>
     <div class="card">
       <h2>Notifiche</h2>
       <p class="hint">Su iPhone: apri questa pagina in Safari, Condividi → Aggiungi alla schermata Home, poi apri l'app dalla Home e premi il pulsante.</p>
@@ -140,10 +145,6 @@
       <label class="field">Chiave API Anthropic<input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
       <div class="btns"><button id="btnSettings" class="primary">Salva impostazioni</button></div>
       <p id="settingsMsg" class="hint"></p>
-    </div>
-    <div class="card">
-      <h2>PIN di accesso</h2>
-      <div class="row"><input id="pin" type="password" placeholder="Se l'hai impostato sul Pi"><button id="btnPin">Salva</button></div>
     </div>
     <div class="card"><div class="label">Registro</div><ul id="events" class="list compact"></ul></div>
   </section>
