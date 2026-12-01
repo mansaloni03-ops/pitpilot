@@ -203,10 +203,10 @@ async def cook_skip():
 
 @app.post("/api/grill/temp", dependencies=[Depends(auth)])
 async def grill_temp(body: TempBody):
-    if engine.status in ("running", "waiting_confirm"):
-        raise HTTPException(409, "C'è un programma in corso: interrompilo o salta la fase")
     try:
-        actual = await engine.grill.set_temp(body.temp_c)
+        actual = await engine.set_manual_temp(body.temp_c)
+    except EngineError as exc:
+        raise HTTPException(502, str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f"Il grill non ha accettato il comando: {exc}") from exc
     return {"set_c": actual}

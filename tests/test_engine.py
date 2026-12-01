@@ -171,3 +171,23 @@ async def test_probe_alarm_without_program(setup, tmp_path):
     assert again.probe_alarms == {1: 72.0}
     await engine.set_probe_alarm(1, None)
     assert engine.probe_alarms == {}
+
+
+async def test_manual_temp_during_program(setup, tmp_path):
+    engine, grill, clock, notes = setup
+    prog = Program(
+        name="Due fasi",
+        phases=[
+            Phase(name="Uno", grill_temp_c=107, duration_min=60),
+            Phase(name="Due", grill_temp_c=121, duration_min=60),
+        ],
+    )
+    await engine.start(prog)
+    got = await engine.set_manual_temp(150)
+    assert got == 148 and grill.set_c == 148 and engine.override_c == 148
+    # Dopo un riavvio il regista rimanda la temperatura scelta a mano, non quella della fase.
+    again = CookEngine(grill, tmp_path, clock=clock)
+    assert again.override_c == 148
+    await run(engine, grill, clock, 61, until=lambda: engine.phase_idx == 1)
+    assert engine.phase_idx == 1
+    assert engine.override_c is None and grill.set_c == 121

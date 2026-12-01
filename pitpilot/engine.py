@@ -76,6 +76,8 @@ class CookEngine:
         self.setpoint_c: int | None = None
         self.setpoint_ok = True
         self.confirmed = False
+        # Temperatura scelta a mano durante la fase (vale fino alla fase dopo).
+        self.override_c: int | None = None
 
     @property
     def phase(self) -> Phase | None:
@@ -95,6 +97,7 @@ class CookEngine:
             "started_at": self.started_at,
             "setpoint_c": self.setpoint_c,
             "setpoint_ok": self.setpoint_ok,
+            "override_c": self.override_c,
             "grill": self.last_state.to_dict(),
             "setpoints_c": self.grill.setpoints_c,
             "probe_alarms": {str(k): v for k, v in self.probe_alarms.items()},
@@ -128,6 +131,7 @@ class CookEngine:
             "started_at": self.started_at,
             "setpoint_c": self.setpoint_c,
             "confirmed": self.confirmed,
+            "override_c": self.override_c,
             "history": list(self.history)[-HISTORY_MAX:],
             "events": list(self.events),
             "probe_alarms": {str(k): v for k, v in self.probe_alarms.items()},
@@ -153,6 +157,7 @@ class CookEngine:
         self.started_at = data.get("started_at")
         self.setpoint_c = data.get("setpoint_c")
         self.confirmed = data.get("confirmed", False)
+        self.override_c = data.get("override_c")
         self.history.extend(data.get("history", []))
         self.events.extend(data.get("events", []))
         self.probe_alarms = {int(k): float(v) for k, v in (data.get("probe_alarms") or {}).items()}
@@ -252,6 +257,25 @@ class CookEngine:
                 await self._check_phase_end(self.clock())
                 self._save()
 
+    async def set_manual_temp(self, temp_c: float) -> int:
+        """Cambia a mano la temperatura del grill.
+
+        Durante un programma vale fino all'inizio della fase successiva, poi il
+        programma riprende con le sue temperature.
+        """
+        async with self._lock:
+            if self.status not in ("running", "waiting_confirm"):
+                return await self.grill.set_temp(temp_c)
+            await self._apply_setpoint(temp_c)
+            if not self.setpoint_ok:
+                self._save()
+                raise EngineError("Il grill non ha accettato il comando, riprovo da solo tra poco")
+            self.override_c = self.setpoint_c
+            self.reached_at = self.reached_at if self.phase and self.phase.count_from_reached else None
+            await self._event("Temperatura cambiata a mano", f"Grill a {self.setpoint_c} °C fino alla prossima fase")
+            self._save()
+            return self.setpoint_c
+
     async def skip_phase(self) -> None:
         async with self._lock:
             if self.status in ("running", "waiting_confirm"):
@@ -285,6 +309,7 @@ class CookEngine:
         self.phase_started_at = self.clock()
         self.reached_at = None
         self.confirmed = False
+        self.override_c = None
         await self._apply_setpoint(phase.grill_temp_c)
         body = f"Grill a {self.setpoint_c} °C"
         if self.setpoint_c != phase.grill_temp_c:
@@ -374,7 +399,7 @@ class CookEngine:
                 phase = self.phase
                 assert phase
                 if not self.setpoint_ok:
-                    await self._apply_setpoint(phase.grill_temp_c)
+                    await self._apply_setpoint(self.override_c or phase.grill_temp_c)
                 if (
                     self.reached_at is None
                     and state.grill_c is not None

@@ -73,7 +73,10 @@ async function refresh() {
   const prog = status.program;
   const running = ["running", "waiting_confirm"].includes(status.status);
   $("#runBox").classList.toggle("hidden", !prog || status.status === "idle");
-  $("#idleBox").classList.toggle("hidden", running);
+  $("#manualLabel").textContent = running ? "Cambia la temperatura del grill" : "Nessuna cottura automatica in corso";
+  $("#manualHint").textContent = running
+    ? "Vale fino alla prossima fase, poi il programma riprende con le sue temperature."
+    : "Per una cottura a fasi crea un programma o importa una ricetta.";
   $("#p1t").textContent = ""; $("#p2t").textContent = "";
   renderProbeAlarms(status.probe_alarms || {});
   if (prog) {
@@ -83,11 +86,12 @@ async function refresh() {
     $("#phaseName").textContent = running ? `Fase ${status.phase_idx + 1}/${prog.phases.length}: ${ph.name}` : (status.status === "done" ? "Cottura finita 🎉" : "Cottura interrotta");
     let cond = running ? describe(ph) : "";
     if (running && status.phase_remaining_min != null) {
-      const r = status.phase_remaining_min;
-      cond += ` · mancano ${Math.floor(r / 60) ? Math.floor(r / 60) + " h " : ""}${Math.round(r % 60)} min`;
+      const r = Math.round(status.phase_remaining_min);
+      cond += ` · mancano ${Math.floor(r / 60) ? Math.floor(r / 60) + " h " : ""}${r % 60} min`;
       if (ph.count_from_reached && !status.reached_at) cond += " (il tempo parte quando il grill è in temperatura)";
     }
-    if (running && status.setpoint_c !== ph.grill_temp_c) cond += ` · il grill usa ${status.setpoint_c}°`;
+    if (running && status.override_c != null) cond += ` · ✋ impostato a mano: ${status.override_c}°`;
+    else if (running && status.setpoint_c !== ph.grill_temp_c) cond += ` · il grill usa ${status.setpoint_c}°`;
     if (running && !status.setpoint_ok) cond += " · ⚠️ temperatura non ancora inviata";
     $("#phaseCond").textContent = cond;
     $("#phaseNote").textContent = running ? ph.note || "" : "";
