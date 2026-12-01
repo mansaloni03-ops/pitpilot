@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from .engine import CookEngine, EngineError
 from .grill import GrillBase, PitBossGrill, SimulatedGrill
 from .models import Program, Recipe
+from .caller import Caller, CallError
 from .notify import PushNotifier
 from .recipe_ai import RecipeAIError, fetch_recipe_text, parse_recipe
 
@@ -113,10 +114,12 @@ settings = load_settings()
 check_pin_policy(settings)
 grill = make_grill(settings)
 push = PushNotifier(DATA_DIR)
+caller = Caller(DATA_DIR)
 engine = CookEngine(
     grill,
     DATA_DIR,
     notify=push,
+    caller=caller.call,
     poll_s=float(env("POLL_SECONDS", "10")),
 )
 programs = Store(DATA_DIR / "programs")
@@ -221,6 +224,49 @@ class ProbeAlarmBody(BaseModel):
 async def probe_alarm(body: ProbeAlarmBody):
     await engine.set_probe_alarm(body.probe, body.target_c)
     return {"probe_alarms": engine.snapshot()["probe_alarms"]}
+
+
+class LowAlarmBody(BaseModel):
+    target_c: float | None = Field(default=None, ge=50, le=260)
+
+
+@app.post("/api/low-alarm", dependencies=[Depends(auth)])
+async def low_alarm(body: LowAlarmBody):
+    await engine.set_low_alarm(body.target_c)
+    return engine.snapshot()["low_alarm"]
+
+
+@app.post("/api/low-alarm/ack", dependencies=[Depends(auth)])
+async def low_alarm_ack():
+    await engine.ack_low_alarm()
+    return engine.snapshot()["low_alarm"]
+
+
+class CallSettingsBody(BaseModel):
+    telegram_user: str = Field(default="", max_length=64)
+
+
+@app.get("/api/call/settings", dependencies=[Depends(auth)])
+async def call_settings_get():
+    return {"telegram_user": caller.telegram_user}
+
+
+@app.post("/api/call/settings", dependencies=[Depends(auth)])
+async def call_settings_post(body: CallSettingsBody):
+    user = body.telegram_user.strip()
+    if user and not re.fullmatch(r"@?[A-Za-z0-9_]{4,32}|\+[0-9]{8,15}", user):
+        raise HTTPException(400, "Nome utente Telegram non valido (es. @mario_rossi)")
+    caller.set_telegram_user(user)
+    return {"telegram_user": caller.telegram_user}
+
+
+@app.post("/api/call/test", dependencies=[Depends(auth)])
+async def call_test():
+    try:
+        await caller.call("Prova di PitPilot. Se senti questo messaggio, le chiamate di allarme funzionano.")
+    except CallError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return {"ok": True}
 
 
 # ---------- programmi e ricette salvati ----------

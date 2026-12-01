@@ -21,6 +21,11 @@
 <main>
   <!-- COTTURA -->
   <section id="v-cook" class="view active">
+    <div id="lowRing" class="card ring hidden">
+      <h2 id="lowRingTitle">Il grill si sta raffreddando!</h2>
+      <p id="lowRingText" class="hint"></p>
+      <button id="btnLowAck" class="danger">Ho visto, basta chiamate</button>
+    </div>
     <div id="alarms"></div>
     <div class="big-row">
       <div class="card big">
@@ -54,6 +59,16 @@
         <button id="btnManual">Imposta</button>
       </div>
       <p class="hint" id="manualHint">Per una cottura a fasi crea un programma o importa una ricetta.</p>
+    </div>
+
+    <div class="card" id="lowBox">
+      <div class="label">Allarme grill freddo (ti chiama)</div>
+      <div class="row">
+        <input id="lowTemp" type="number" inputmode="numeric" min="50" max="260" step="1" placeholder="es. 95 °C" style="flex:1;min-width:4em">
+        <button id="btnLow" class="primary">Attiva</button>
+        <button id="btnLowOff">Togli</button>
+      </div>
+      <p class="hint" id="lowInfo">Se il grill scende sotto questa temperatura ti chiamo su Telegram ogni minuto finché non premi «Ho visto». Si attiva solo dopo che il grill ha superato la soglia.</p>
     </div>
 
     <div class="card" id="paBox">
@@ -136,6 +151,13 @@
       <p class="hint">Su iPhone: apri questa pagina in Safari, Condividi → Aggiungi alla schermata Home, poi apri l'app dalla Home e premi il pulsante.</p>
       <div class="btns"><button id="btnPush" class="primary">Attiva notifiche</button><button id="btnPushTest">Prova</button></div>
       <p id="pushMsg" class="hint"></p>
+    </div>
+    <div class="card">
+      <h2>Chiamata d'allarme</h2>
+      <p class="hint">Gratis con Telegram: 1) installa Telegram; 2) apri <b>@CallMeBot_txtbot</b> e premi <b>Avvia</b> (una volta sola); 3) scrivi qui il tuo nome utente Telegram (Telegram → Impostazioni, quello con la @) e premi Salva; 4) premi Prova.</p>
+      <div class="row"><input id="tgUser" autocomplete="off" autocapitalize="off" placeholder="@iltuonome"><button id="btnTg" class="primary">Salva</button></div>
+      <div class="btns"><button id="btnCallTest">Prova chiamata</button></div>
+      <p id="callMsg" class="hint"></p>
     </div>
     <div class="card">
       <h2>Grill</h2>

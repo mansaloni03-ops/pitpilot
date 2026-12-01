@@ -33,7 +33,7 @@ $$("nav button").forEach((b) => b.addEventListener("click", () => {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === b.dataset.v));
   if (b.dataset.v === "v-prog") loadPrograms();
   if (b.dataset.v === "v-rec") loadRecipes();
-  if (b.dataset.v === "v-log") { loadEvents(); loadSettings(); }
+  if (b.dataset.v === "v-log") { loadEvents(); loadSettings(); loadCallSettings(); }
 }));
 function go(view) { $(`nav button[data-v="${view}"]`).click(); }
 
@@ -79,6 +79,7 @@ async function refresh() {
     : "Per una cottura a fasi crea un programma o importa una ricetta.";
   $("#p1t").textContent = ""; $("#p2t").textContent = "";
   renderProbeAlarms(status.probe_alarms || {});
+  renderLowAlarm(status.low_alarm || {}, g);
   if (prog) {
     const ph = prog.phases[status.phase_idx];
     const label = { running: "In corso", waiting_confirm: "Aspetta te", done: "Finita", stopped: "Interrotta" }[status.status] || "";
@@ -136,6 +137,47 @@ async function drawChart() {
   const grid = [50, 100, 150, 200, 250].filter((v) => v < hi).map((v) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#3a3029" vector-effect="non-scaling-stroke"/><text x="2" y="${y(v) - 2}" fill="#a8998c" font-size="9">${v}°</text>`).join("");
   svg.innerHTML = grid + line("set", "#8a7cff", true) + line("grill", "#ff7a2f") + line("p1", "#ffd166") + line("p2", "#4cc9f0");
 }
+
+// ---------- allarme grill freddo ----------
+function renderLowAlarm(la, g) {
+  const t = la.target_c;
+  $("#lowRing").classList.toggle("hidden", !la.ringing);
+  if (la.ringing) $("#lowRingText").textContent = `Grill a ${g.grill_c != null ? Math.round(g.grill_c) : "--"} °C, sotto i ${Math.round(t)} °C. Ti sto chiamando ogni minuto.` + (la.call_error ? ` ⚠️ La chiamata non parte: ${la.call_error}` : "");
+  let info;
+  if (t == null) info = "Se il grill scende sotto questa temperatura ti chiamo su Telegram ogni minuto finché non premi «Ho visto». Si attiva solo dopo che il grill ha superato la soglia.";
+  else if (la.acked) info = `🔕 Sotto ${Math.round(t)} °C: chiamate spente, riparto quando il grill torna sopra.`;
+  else if (la.armed) info = `📞 Attivo: ti chiamo se il grill scende sotto ${Math.round(t)} °C.`;
+  else info = `⏳ Impostato a ${Math.round(t)} °C: si attiva quando il grill supera questa temperatura.`;
+  if (la.call_error && !la.ringing) info += ` ⚠️ Ultima chiamata non riuscita: ${la.call_error}`;
+  $("#lowInfo").textContent = info;
+}
+async function setLowAlarm(target) {
+  try { await api("/api/low-alarm", { method: "POST", body: { target_c: target } }); refresh(); }
+  catch (e) { alert(e.message); }
+}
+$("#btnLow").addEventListener("click", () => {
+  const t = +$("#lowTemp").value;
+  if (!t || t < 50 || t > 260) return alert("Scrivi una temperatura tra 50 e 260 °C");
+  setLowAlarm(t); $("#lowTemp").value = "";
+});
+$("#btnLowOff").addEventListener("click", () => setLowAlarm(null));
+$("#btnLowAck").addEventListener("click", () => api("/api/low-alarm/ack", { method: "POST" }).then(refresh).catch((e) => alert(e.message)));
+
+// ---------- chiamata d'allarme (impostazioni) ----------
+async function loadCallSettings() {
+  try { const c = await api("/api/call/settings"); $("#tgUser").value = c.telegram_user || ""; } catch (e) {}
+}
+$("#btnTg").addEventListener("click", async () => {
+  try {
+    const c = await api("/api/call/settings", { method: "POST", body: { telegram_user: $("#tgUser").value } });
+    $("#tgUser").value = c.telegram_user; $("#callMsg").textContent = "✅ Salvato. Ora premi «Prova chiamata».";
+  } catch (e) { $("#callMsg").textContent = "⚠️ " + e.message; }
+});
+$("#btnCallTest").addEventListener("click", async () => {
+  $("#callMsg").textContent = "Chiamo… (può volerci fino a un minuto)";
+  try { await api("/api/call/test", { method: "POST" }); $("#callMsg").textContent = "✅ Chiamata partita: dovrebbe squillare Telegram."; }
+  catch (e) { $("#callMsg").textContent = "⚠️ " + e.message; }
+});
 
 // ---------- avvisi sonda ----------
 const PA_HINT = "Ti mando una notifica quando la sonda arriva alla temperatura (e una quando mancano 5 °C).";

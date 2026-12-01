@@ -191,3 +191,41 @@ async def test_manual_temp_during_program(setup, tmp_path):
     await run(engine, grill, clock, 61, until=lambda: engine.phase_idx == 1)
     assert engine.phase_idx == 1
     assert engine.override_c is None and grill.set_c == 121
+
+
+async def test_low_alarm_calls_until_ack(tmp_path):
+    clock = Clock()
+    grill = SimulatedGrill(speed=0)
+    notes, calls = [], []
+
+    async def fake_call(text):
+        calls.append(text)
+
+    engine = CookEngine(grill, tmp_path, notify=lambda t, b, l: notes.append((t, b, l)), clock=clock, caller=fake_call)
+
+    async def at(temp, minutes=1):
+        for _ in range(minutes):
+            grill.grill_c = temp
+            clock.t += 60
+            await engine.tick()
+            if engine._call_task:
+                await engine._call_task
+
+    grill.grill_c = 20
+    await engine.set_low_alarm(100)
+    await at(60, 3)  # sta scaldando: nessuna chiamata
+    assert calls == [] and not engine.low_armed
+    await at(107)
+    assert engine.low_armed
+    await at(90, 3)  # sceso sotto: chiama ogni minuto
+    assert len(calls) == 3 and engine.snapshot()["low_alarm"]["ringing"]
+    await engine.ack_low_alarm()
+    await at(88, 3)
+    assert len(calls) == 3  # spento da te: basta chiamate
+    await at(110)  # risale: si riarma
+    assert not engine.low_ringing and engine.low_armed
+    await at(80)
+    assert len(calls) == 4
+    grill.on = False
+    await at(30, 2)  # spento dal pannello: nessuna chiamata
+    assert len(calls) == 4

@@ -41,3 +41,7 @@ nav button span{font-size:11px}nav button.active{color:var(--fire)}
 @media (max-width:360px){.value{font-size:42px}}
 
 button.link { background: none; border: 0; padding: 0 0 0 6px; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
+
+.card.ring { border: 2px solid #ff4d4d; background: #3a1414; animation: ringpulse 1s ease-in-out infinite alternate; }
+.card.ring h2 { color: #ff8a8a; margin-top: 0; }
+@keyframes ringpulse { from { box-shadow: 0 0 0 0 rgba(255,77,77,.0); } to { box-shadow: 0 0 18px 2px rgba(255,77,77,.45); } }

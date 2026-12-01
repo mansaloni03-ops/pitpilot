@@ -27,6 +27,7 @@ STALL_WINDOW_S = 45 * 60
 STALL_MIN_RISE_C = 1.0
 REACHED_MARGIN_C = 3.0
 NEAR_TARGET_C = 5.0
+CALL_REPEAT_S = 60
 HISTORY_EVERY_S = 30
 HISTORY_MAX = 24 * 3600 // HISTORY_EVERY_S
 
@@ -44,6 +45,7 @@ class CookEngine:
         poll_s: float = 10,
         clock: Callable[[], float] = time.time,
         require_grill_on: bool = True,
+        caller: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self.grill = grill
         self.data_dir = Path(data_dir)
@@ -60,6 +62,15 @@ class CookEngine:
         self._alerts: set[str] = set()
         # Avvisi sonda indipendenti dai programmi: {sonda: temperatura °C}.
         self.probe_alarms: dict[int, float] = {}
+        # Allarme "grill freddo": chiama finché non lo spegni.
+        self._caller = caller
+        self.low_alarm_c: float | None = None
+        self.low_armed = False  # si arma quando il grill arriva sopra la soglia
+        self.low_ringing = False
+        self.low_acked = False
+        self.last_call_error = ""
+        self._last_call_t = 0.0
+        self._call_task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         self._reset_run()
         self._load()
@@ -101,6 +112,13 @@ class CookEngine:
             "grill": self.last_state.to_dict(),
             "setpoints_c": self.grill.setpoints_c,
             "probe_alarms": {str(k): v for k, v in self.probe_alarms.items()},
+            "low_alarm": {
+                "target_c": self.low_alarm_c,
+                "armed": self.low_armed,
+                "ringing": self.low_ringing and not self.low_acked,
+                "acked": self.low_acked,
+                "call_error": self.last_call_error,
+            },
             "now": now,
         }
         if phase and self.status in ("running", "waiting_confirm"):
@@ -135,6 +153,7 @@ class CookEngine:
             "history": list(self.history)[-HISTORY_MAX:],
             "events": list(self.events),
             "probe_alarms": {str(k): v for k, v in self.probe_alarms.items()},
+            "low_alarm_c": self.low_alarm_c,
         }
         tmp = self._state_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(data))
@@ -161,6 +180,7 @@ class CookEngine:
         self.history.extend(data.get("history", []))
         self.events.extend(data.get("events", []))
         self.probe_alarms = {int(k): float(v) for k, v in (data.get("probe_alarms") or {}).items()}
+        self.low_alarm_c = data.get("low_alarm_c")
         if self.status in ("running", "waiting_confirm"):
             # Dopo un riavvio rimandiamo la temperatura della fase corrente.
             self.setpoint_ok = False
@@ -197,6 +217,65 @@ class CookEngine:
             else:
                 self.probe_alarms[probe] = float(target_c)
             self._save()
+
+    async def set_low_alarm(self, target_c: float | None) -> None:
+        """Chiama se il grill scende sotto target_c (None toglie l'allarme)."""
+        async with self._lock:
+            self.low_alarm_c = None if target_c is None else float(target_c)
+            g = self.last_state.grill_c
+            self.low_armed = bool(
+                self.low_alarm_c is not None and g is not None and self.last_state.on and g >= self.low_alarm_c
+            )
+            self.low_ringing = False
+            self.low_acked = False
+            self._save()
+
+    async def ack_low_alarm(self) -> None:
+        async with self._lock:
+            if self.low_ringing:
+                self.low_acked = True
+                await self._event("Allarme spento", "Non ti chiamo più finché il grill non torna sopra la soglia")
+
+    async def _start_call(self, text: str, now: float) -> None:
+        self._last_call_t = now
+        if not self._caller or (self._call_task and not self._call_task.done()):
+            return
+
+        async def _go() -> None:
+            try:
+                await self._caller(text)
+                self.last_call_error = ""
+            except Exception as exc:  # noqa: BLE001 - una chiamata fallita non ferma il regista
+                self.last_call_error = str(exc)
+                _LOGGER.warning("Chiamata d'allarme fallita: %s", exc)
+
+        self._call_task = asyncio.create_task(_go())
+
+    async def _check_low_alarm(self, state: GrillState, now: float) -> None:
+        low = self.low_alarm_c
+        g = state.grill_c
+        if low is None or g is None:
+            return
+        if not state.on:
+            # Spento da te: niente allarme finché non si riaccende e scalda.
+            self.low_armed = self.low_ringing = self.low_acked = False
+            return
+        if g >= low:
+            if self.low_ringing:
+                await self._event("Grill di nuovo in temperatura", f"{g:.0f} °C")
+            self.low_armed = True
+            self.low_ringing = self.low_acked = False
+            return
+        if not self.low_armed:
+            return  # sta ancora scaldando
+        text = f"Attenzione: il grill è sceso a {g:.0f} gradi, sotto i {low:.0f} che hai impostato."
+        if not self.low_ringing:
+            self.low_ringing = True
+            self.low_acked = False
+            await self._event(f"Grill sceso a {g:.0f} °C", f"Sotto la soglia di {low:.0f} °C. Ti chiamo finché non premi «Ho visto».", "alarm")
+            await self._start_call(text, now)
+        elif not self.low_acked and now - self._last_call_t >= CALL_REPEAT_S:
+            await self._start_call(text, now)
 
     async def _check_probe_alarms(self, state: GrillState) -> None:
         for probe, target in list(self.probe_alarms.items()):
@@ -394,6 +473,8 @@ class CookEngine:
 
             if state.connected and self.probe_alarms:
                 await self._check_probe_alarms(state)
+            if state.connected:
+                await self._check_low_alarm(state, now)
 
             if active and state.connected:
                 phase = self.phase
